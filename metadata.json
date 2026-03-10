@@ -1,0 +1,5 @@
+{
+  "name": "Unity Player Controller Demo",
+  "description": "A web-based recreation of a Unity 2D player movement script using React and requestAnimationFrame.",
+  "requestFramePermissions": []
+}
