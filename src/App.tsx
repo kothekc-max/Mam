@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Crosshair, Heart, Skull, Trophy, Smartphone, Target, ArrowUpCircle, Settings, Eye, Zap, ShieldAlert, Ghost } from 'lucide-react';
+import { Crosshair, Heart, Skull, Trophy, Smartphone, Target, ArrowUpCircle, Settings, Eye, Zap, ShieldAlert, Ghost, Download } from 'lucide-react';
 
 // --- Game Constants ---
 const PLAYER_SPEED = 300;
@@ -48,6 +48,17 @@ export default function App() {
     skillCooldown: 0,
   });
 
+  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+
+  useEffect(() => {
+    const handleBeforeInstallPrompt = (e: any) => {
+      e.preventDefault();
+      setDeferredPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+  }, []);
+
   const [modPos, setModPos] = useState({ x: 20, y: 100 });
   const dragRef = useRef({ isDragging: false, startX: 0, startY: 0, initialX: 0, initialY: 0, moved: false });
 
@@ -85,6 +96,7 @@ export default function App() {
     maxEnemies: 49, // 50 alive including player
     lastTime: performance.now(),
     gameOver: false,
+    gameStarted: false,
   });
 
   // Initialize Map (Houses)
@@ -135,6 +147,7 @@ export default function App() {
     state.current.kills = 0;
     state.current.totalEnemiesSpawned = 0;
     state.current.gameOver = false;
+    state.current.gameStarted = true;
 
     // Spawn Teammates based on squad
     const teammates: Teammate[] = [];
@@ -341,11 +354,13 @@ export default function App() {
 
     // Main Update Loop
     const update = (time: number) => {
+      animationFrameId = requestAnimationFrame(update);
+      
       const s = state.current;
-      if (s.gameOver) return;
-
       const dt = (time - s.lastTime) / 1000;
       s.lastTime = time;
+
+      if (!s.gameStarted || s.gameOver) return;
 
       // 1. Update Player Movement
       let dx = 0; let dy = 0;
@@ -1001,8 +1016,6 @@ export default function App() {
           ctx.stroke();
         }
       }
-
-      animationFrameId = requestAnimationFrame(update);
     };
 
     animationFrameId = requestAnimationFrame(update);
@@ -1036,6 +1049,25 @@ export default function App() {
             className="px-12 py-6 bg-blue-600 text-white font-black text-2xl rounded-full hover:bg-blue-500 transition-colors hover:scale-105 active:scale-95 shadow-[0_0_40px_rgba(37,99,235,0.5)]"
           >
             TAP TO START
+          </button>
+          <button 
+            onClick={() => {
+              if (deferredPrompt) {
+                deferredPrompt.prompt();
+                deferredPrompt.userChoice.then((choiceResult: any) => {
+                  if (choiceResult.outcome === 'accepted') {
+                    console.log('User accepted the install prompt');
+                  }
+                  setDeferredPrompt(null);
+                });
+              } else {
+                alert('আপনার ব্রাউজার থেকে "Add to Home Screen" বা "Install App" অপশনটি ব্যবহার করে গেমটি ইনস্টল করুন।\n\n(যদি আপনি প্রিভিউ মোডে থাকেন, তবে প্রথমে গেমটি একটি নতুন ট্যাবে খুলুন)');
+              }
+            }}
+            className="mt-6 px-8 py-4 bg-zinc-800 text-white font-bold text-lg rounded-full hover:bg-zinc-700 transition-colors hover:scale-105 active:scale-95 flex items-center gap-2 border border-white/10"
+          >
+            <Download size={20} />
+            INSTALL GAME
           </button>
           <p className="mt-8 text-zinc-500 text-sm">Requires Landscape Mode on Mobile</p>
         </div>
@@ -1083,39 +1115,6 @@ export default function App() {
               <div className="bg-zinc-800/50 rounded-2xl p-6 border border-white/5 flex-1">
                 <div className="flex justify-between items-center mb-4">
                   <h3 className="text-white font-bold uppercase tracking-widest text-sm">Squad ({uiState.squad.length}/4)</h3>
-                  {uiState.squad.length < 4 && (
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        placeholder="Team Code"
-                        value={uiState.teamCodeInput}
-                        onChange={(e) => setUiState(prev => ({ ...prev, teamCodeInput: e.target.value }))}
-                        className="bg-black/50 border border-white/10 rounded-lg px-3 py-1 text-white text-sm w-24 focus:outline-none focus:border-blue-500"
-                        maxLength={4}
-                      />
-                      <button
-                        onClick={() => {
-                          if (uiState.teamCodeInput === '4321') {
-                            setUiState(prev => ({
-                              ...prev,
-                              squad: [
-                                { id: 'p1', name: 'You', isReal: true },
-                                { id: 'p2', name: 'Arif', isReal: true },
-                                { id: 'p3', name: 'Rakib', isReal: true },
-                                { id: 'p4', name: 'Sajid', isReal: true }
-                              ],
-                              teamCodeInput: ''
-                            }));
-                          } else {
-                            alert('Invalid Team Code! Try 4321');
-                          }
-                        }}
-                        className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1 rounded-lg text-sm font-bold transition-colors"
-                      >
-                        JOIN
-                      </button>
-                    </div>
-                  )}
                 </div>
                 <div className="flex flex-col gap-3">
                   {uiState.squad.map((member, idx) => (
@@ -1134,6 +1133,39 @@ export default function App() {
                     </div>
                   ))}
                 </div>
+                {uiState.squad.length < 4 && (
+                  <div className="mt-4 pt-4 border-t border-white/10 flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="Team Code"
+                      value={uiState.teamCodeInput}
+                      onChange={(e) => setUiState(prev => ({ ...prev, teamCodeInput: e.target.value }))}
+                      className="bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-white text-sm flex-1 focus:outline-none focus:border-blue-500"
+                      maxLength={4}
+                    />
+                    <button
+                      onClick={() => {
+                        if (uiState.teamCodeInput === '4321') {
+                          setUiState(prev => ({
+                            ...prev,
+                            squad: [
+                              { id: 'p1', name: 'You', isReal: true },
+                              { id: 'p2', name: 'Arif', isReal: true },
+                              { id: 'p3', name: 'Rakib', isReal: true },
+                              { id: 'p4', name: 'Sajid', isReal: true }
+                            ],
+                            teamCodeInput: ''
+                          }));
+                        } else {
+                          alert('Invalid Team Code! Try 4321');
+                        }
+                      }}
+                      className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-sm font-bold transition-colors"
+                    >
+                      JOIN
+                    </button>
+                  </div>
+                )}
               </div>
 
               <button 
@@ -1410,10 +1442,11 @@ export default function App() {
 
       {/* Portrait Lock Overlay */}
       {uiState.isPortrait && uiState.isMobile && (
-        <div className="absolute inset-0 bg-black z-[100] flex flex-col items-center justify-center text-white p-8 text-center">
-          <Smartphone size={64} className="animate-pulse mb-4 rotate-90 text-blue-500" />
-          <h2 className="text-2xl font-bold mb-2">Rotate Your Phone</h2>
-          <p className="text-zinc-400">Please turn your device landscape for the best Battle Royale experience.</p>
+        <div className="absolute inset-0 bg-zinc-950 z-[999] flex flex-col items-center justify-center text-white p-8 text-center">
+          <Smartphone size={80} className="animate-pulse mb-6 rotate-90 text-blue-500" />
+          <h2 className="text-3xl font-black mb-4 text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-blue-600">ফোনটি ঘোরান</h2>
+          <p className="text-zinc-300 text-lg mb-2">গেমটি খেলতে আপনার ফোনটি ল্যান্ডস্কেপ (আড়াআড়ি) মোডে ধরুন।</p>
+          <p className="text-zinc-500 text-sm">Please rotate your device to landscape mode.</p>
         </div>
       )}
     </div>
